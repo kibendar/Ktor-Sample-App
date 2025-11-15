@@ -2,6 +2,8 @@ package com.example.com
 
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.serialization.kotlinx.json.*
 import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlin.test.*
@@ -13,10 +15,15 @@ class ApplicationTest {
         application {
             module()
         }
+        val client = createClient {
+            install(ContentNegotiation) {
+                json()
+            }
+        }
 
         val response = client.get("/tasks")
         assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.bodyAsText().contains("<table"))
+        assertEquals(ContentType.Application.Json, response.contentType()?.withoutParameters())
         assertTrue(response.bodyAsText().contains("cleaning"))
     }
 
@@ -77,13 +84,18 @@ class ApplicationTest {
         application {
             module()
         }
-
-        val response = client.post("/tasks") {
-            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
-            setBody(listOf("name" to "testing", "description" to "Test the app", "priority" to "High").formUrlEncode())
+        val client = createClient {
+            install(ContentNegotiation) {
+                json()
+            }
         }
 
-        assertEquals(HttpStatusCode.NoContent, response.status)
+        val response = client.post("/tasks") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"testing","description":"Test the app","priority":"High"}""")
+        }
+
+        assertEquals(HttpStatusCode.Created, response.status)
 
         // Verify task was added
         val getResponse = client.get("/tasks/byName/testing")
@@ -96,10 +108,15 @@ class ApplicationTest {
         application {
             module()
         }
+        val client = createClient {
+            install(ContentNegotiation) {
+                json()
+            }
+        }
 
         val response = client.post("/tasks") {
-            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
-            setBody(listOf("name" to "invalid", "description" to "Invalid priority", "priority" to "Invalid").formUrlEncode())
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"invalid","description":"Invalid priority","priority":"Invalid"}""")
         }
 
         assertEquals(HttpStatusCode.BadRequest, response.status)
@@ -110,10 +127,15 @@ class ApplicationTest {
         application {
             module()
         }
+        val client = createClient {
+            install(ContentNegotiation) {
+                json()
+            }
+        }
 
         val response = client.post("/tasks") {
-            header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded.toString())
-            setBody(listOf("name" to "incomplete").formUrlEncode())
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"incomplete"}""")
         }
 
         assertEquals(HttpStatusCode.BadRequest, response.status)

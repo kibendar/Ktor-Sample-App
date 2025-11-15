@@ -22,3 +22,17 @@ fun taskByName(name: String) = tasks.find {
     it.name.equals(name, ignoreCase = true)
 }
 
+fun updateTask(name: String, updatedTask: Task): Boolean {
+    val index = tasks.indexOfFirst { it.name.equals(name, ignoreCase = true) }
+    return if (index != -1) {
+        tasks[index] = updatedTask
+        true
+    } else {
+        false
+    }
+}
+
+fun deleteTask(name: String): Boolean {
+    return tasks.removeIf { it.name.equals(name, ignoreCase = true) }
+}
+

@@ -9,81 +9,99 @@ import io.ktor.server.routing.*
 
 fun Application.configureRouting() {
     routing {
-        // GET all tasks
-        get("/tasks") {
-            call.respondText(
-                contentType = ContentType.Text.Html,
-                text = tasks.tasksAsTable()
-            )
-        }
-
-        // GET tasks by priority
-        get("/tasks/byPriority/{priority?}") {
-            val priorityAsText = call.parameters["priority"]
-            if (priorityAsText == null) {
-                call.respond(HttpStatusCode.BadRequest)
-                return@get
+        route("/tasks") {
+            // GET all tasks - returns JSON array
+            get {
+                call.respond(tasks)
             }
 
-            try {
-                val priority = Priority.valueOf(priorityAsText)
-                val tasksWithPriority = tasksByPriority(priority)
-
-                if (tasksWithPriority.isEmpty()) {
-                    call.respond(HttpStatusCode.NotFound)
+            // GET tasks by priority - returns JSON array
+            get("/byPriority/{priority?}") {
+                val priorityAsText = call.parameters["priority"]
+                if (priorityAsText == null) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Priority parameter is required"))
                     return@get
                 }
 
-                call.respondText(
-                    contentType = ContentType.Text.Html,
-                    text = tasksWithPriority.tasksAsTable()
-                )
-            } catch (ex: IllegalArgumentException) {
-                call.respond(HttpStatusCode.BadRequest)
-            }
-        }
+                try {
+                    val priority = Priority.valueOf(priorityAsText)
+                    val tasksWithPriority = tasksByPriority(priority)
 
-        // GET task by name
-        get("/tasks/byName/{taskName?}") {
-            val name = call.parameters["taskName"]
-            if (name == null) {
-                call.respond(HttpStatusCode.BadRequest)
-                return@get
+                    if (tasksWithPriority.isEmpty()) {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "No tasks found with priority $priorityAsText"))
+                        return@get
+                    }
+
+                    call.respond(tasksWithPriority)
+                } catch (ex: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid priority. Valid values: Low, Medium, High, Vital"))
+                }
             }
 
-            val task = taskByName(name)
-            if (task == null) {
-                call.respond(HttpStatusCode.NotFound)
-                return@get
+            // GET task by name - returns JSON object
+            get("/byName/{taskName?}") {
+                val name = call.parameters["taskName"]
+                if (name == null) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Task name parameter is required"))
+                    return@get
+                }
+
+                val task = taskByName(name)
+                if (task == null) {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to "Task '$name' not found"))
+                    return@get
+                }
+
+                call.respond(task)
             }
 
-            call.respondText(
-                contentType = ContentType.Text.Html,
-                text = listOf(task).tasksAsTable()
-            )
-        }
-
-        // POST new task
-        post("/tasks") {
-            val formContent = call.receiveParameters()
-
-            val taskName = formContent["name"].toString()
-            val taskDescription = formContent["description"].toString()
-            val taskPriority = formContent["priority"].toString()
-
-            if (taskName.isEmpty() || taskDescription.isEmpty() || taskPriority.isEmpty()) {
-                call.respond(HttpStatusCode.BadRequest)
-                return@post
+            // POST new task - accepts and returns JSON
+            post {
+                try {
+                    val task = call.receive<Task>()
+                    addTask(task)
+                    call.respond(HttpStatusCode.Created, task)
+                } catch (ex: Exception) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid task data: ${ex.message}"))
+                }
             }
 
-            try {
-                val priority = Priority.valueOf(taskPriority)
-                addTask(Task(taskName, taskDescription, priority))
-                call.respond(HttpStatusCode.NoContent)
-            } catch (ex: IllegalArgumentException) {
-                call.respond(HttpStatusCode.BadRequest)
-            } catch (ex: Exception) {
-                call.respond(HttpStatusCode.BadRequest)
+            // PUT update task - accepts and returns JSON
+            put("/{taskName?}") {
+                val name = call.parameters["taskName"]
+                if (name == null) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Task name parameter is required"))
+                    return@put
+                }
+
+                try {
+                    val updatedTask = call.receive<Task>()
+                    val updated = updateTask(name, updatedTask)
+
+                    if (updated) {
+                        call.respond(HttpStatusCode.OK, updatedTask)
+                    } else {
+                        call.respond(HttpStatusCode.NotFound, mapOf("error" to "Task '$name' not found"))
+                    }
+                } catch (ex: Exception) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Invalid task data: ${ex.message}"))
+                }
+            }
+
+            // DELETE task - returns JSON status
+            delete("/{taskName?}") {
+                val name = call.parameters["taskName"]
+                if (name == null) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Task name parameter is required"))
+                    return@delete
+                }
+
+                val deleted = deleteTask(name)
+                if (deleted) {
+                    call.respond(HttpStatusCode.OK, mapOf("message" to "Task '$name' deleted successfully"))
+                } else {
+                    call.respond(HttpStatusCode.NotFound, mapOf("error" to "Task '$name' not found"))
+                }
             }
         }
     }
